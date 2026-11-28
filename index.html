@@ -634,8 +634,8 @@ footer{padding:var(--s900) 0 var(--s400);overflow:hidden}
   </section>
 
   <!-- GALLERY -->
-  <!-- data-feed: paste the Instagram Worker URL here, e.g. https://woodhatch-instagram.<you>.workers.dev/feed -->
-  <section id="feed" style="padding-top:0" data-feed="">
+  <!-- data-feed: paste the Behold JSON feed URL here (https://feeds.behold.so/…), or the Instagram Worker URL (…/feed) -->
+  <section id="feed" style="padding-top:0" data-feed="https://feeds.behold.so/2kyvlXN08bp0PRIJCNTf">
     <div class="wrap gallery-head">
       <div class="reveal"><span class="eyebrow caption-3">From the workshop feed</span><h2 class="heading-2">Recent projects</h2></div>
       <div class="arrows reveal"><button id="prev" aria-label="Previous photos"><i class="ph ph-arrow-left"></i></button><button id="next" aria-label="Next photos"><i class="ph ph-arrow-right"></i></button></div>
@@ -1105,13 +1105,24 @@ if (!location.hash) scrollTo(0, 0);
     const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 8000);
     const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     const title = c => {
-      const line = (c.split('\n').find(l => l.replace(/[#@]\S+/g, '').trim()) || '').replace(/[#@]\S+/g, '').replace(/\s+/g, ' ').trim();
+      // keep @mentions as plain names (our own handle reads as "WoodHatch"), drop hashtags and leading "__" spacers
+      const clean = l => l.replace(/@wood__hatch\b/gi, 'WoodHatch').replace(/@([\w.]+)/g, '$1').replace(/#\S+/g, '').replace(/^[\s_\-.·•]+/, '').replace(/\s+/g, ' ').trim();
+      const line = clean(c.split('\n').find(l => clean(l)) || '');
       if (!line) return 'From the workshop';
       return line.length > 44 ? line.slice(0, 44).replace(/\s+\S*$/, '') + '…' : line;
     };
     fetch(feedUrl, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(({ posts }) => {
+      .then(data => {
+        // Accepts the WoodHatch Worker shape ({ posts: [{ image, link, caption, date, type }] })
+        // and a Behold JSON feed ({ posts: [...] } or a bare array, with mediaUrl, permalink, sizes…)
+        let posts = (Array.isArray(data) ? data : (data && data.posts) || []).map(p => {
+          if (p.image) return p;
+          const isVideo = p.mediaType === 'VIDEO' || p.isReel;
+          const s = p.sizes || {};
+          const image = (s.medium && s.medium.mediaUrl) || (s.large && s.large.mediaUrl) || (isVideo ? p.thumbnailUrl : p.mediaUrl) || p.thumbnailUrl;
+          return { id: p.id, type: isVideo ? 'VIDEO' : p.mediaType, image, caption: p.caption || p.prunedCaption || '', link: p.permalink, date: p.timestamp };
+        });
         const safeImg = u => { try { const x = new URL(u, location.href); return x.protocol === 'https:' || x.origin === location.origin; } catch { return false; } };
         posts = (posts || []).filter(p => safeImg(p.image) && /^https:\/\/(www\.)?instagram\.com\//.test(p.link));
         if (posts.length < 3) return;
