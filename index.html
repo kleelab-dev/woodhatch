@@ -249,10 +249,10 @@ section{padding:var(--s900) 0}
 .slide .media{border-radius:24px;aspect-ratio:4/5}
 .slide .media img{width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}
 .slide:hover .media img{transform:scale(1.04)}
-.slide figcaption{display:flex;justify-content:space-between;gap:var(--s200);margin-top:var(--s200)}
+.slide figcaption{display:flex;flex-direction:column;gap:var(--s50);margin-top:var(--s200)}
 .slide>a{display:block;color:inherit;text-decoration:none;border-radius:24px}
-.slide figcaption .title-3{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.slide figcaption .t3{flex-shrink:0}
+/* title wraps to two lines (same height on every card), date sits underneath */
+.slide figcaption .title-3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;min-height:48px}
 .ig-tag{position:absolute;left:var(--s200);top:var(--s200);display:inline-flex;align-items:center;gap:var(--s50);padding:var(--s50) var(--s100);border-radius:9999px;background:var(--glass-2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .play-btn{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:9999px;display:grid;place-items:center;font-size:26px;color:var(--text);background:var(--glass-2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(28,26,20,.18);transition:transform .5s var(--ease)}
 .slide:hover .play-btn{transform:scale(1.08)}
@@ -1118,7 +1118,7 @@ if (!location.hash) scrollTo(0, 0);
       const clean = l => l.replace(/@wood__hatch\b/gi, 'WoodHatch').replace(/@([\w.]+)/g, '$1').replace(/#\S+/g, '').replace(/^[\s_\-.·•]+/, '').replace(/\s+/g, ' ').trim();
       const line = clean(c.split('\n').find(l => clean(l)) || '');
       if (!line) return 'From the workshop';
-      return line.length > 44 ? line.slice(0, 44).replace(/\s+\S*$/, '') + '…' : line;
+      return line.length > 80 ? line.slice(0, 80).replace(/\s+\S*$/, '') + '…' : line;
     };
     // Full screen Reel player. Video only downloads once someone taps a Reel.
     // If Instagram's video link has expired, fall back to opening the post on Instagram.
