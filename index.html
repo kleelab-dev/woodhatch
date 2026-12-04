@@ -1235,5 +1235,244 @@ if (!location.hash) scrollTo(0, 0);
   });
 })();
 </script>
+<script>
+/* ---------- Seasonal snowfall: Dec to Feb only, delete this block to remove ---------- */
+(() => {
+  const m = new Date().getMonth();
+  if (!(m === 11 || m <= 1) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  /* Frosty edge: cool icy tint creeping in from the top and corners */
+  const frost = document.createElement('div');
+  frost.setAttribute('aria-hidden', 'true');
+  frost.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:29;' +
+    'background:linear-gradient(180deg,rgba(214,228,244,.55) 0,rgba(214,228,244,0) 160px),' +
+    'radial-gradient(120% 90% at 0 0,rgba(205,222,242,.45),transparent 45%),' +
+    'radial-gradient(120% 90% at 100% 0,rgba(205,222,242,.45),transparent 45%),' +
+    'radial-gradient(140% 70% at 50% 110%,rgba(220,232,246,.5),transparent 40%)';
+  document.body.appendChild(frost);
+
+  const c = document.createElement('canvas');
+  c.setAttribute('aria-hidden', 'true');
+  c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:30';
+  document.body.appendChild(c);
+  const ctx = c.getContext('2d');
+
+  /* Pre-rendered sprites: soft round flakes and six-arm crystals, white with a cool blue rim
+     so they still read on the cream background */
+  const sprite = (crystal, blur) => {
+    const S = 64, o = document.createElement('canvas'); o.width = o.height = S;
+    const g = o.getContext('2d'); g.translate(S / 2, S / 2);
+    if (blur) g.filter = `blur(${blur}px)`;
+    if (!crystal) {
+      const r = g.createRadialGradient(0, 0, 0, 0, 0, 22);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.55, 'rgba(255,255,255,.95)');
+      r.addColorStop(.75, 'rgba(120,155,200,.85)'); r.addColorStop(1, 'rgba(120,155,200,0)');
+      g.fillStyle = r; g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); g.fill();
+      return o;
+    }
+    const arm = (w, col) => {
+      g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        g.save(); g.rotate(i * Math.PI / 3); g.beginPath();
+        g.moveTo(0, 0); g.lineTo(0, -24);
+        g.moveTo(0, -10); g.lineTo(-7, -17); g.moveTo(0, -10); g.lineTo(7, -17);
+        g.moveTo(0, -17); g.lineTo(-4, -22); g.moveTo(0, -17); g.lineTo(4, -22);
+        g.stroke(); g.restore();
+      }
+    };
+    arm(7, 'rgba(105,140,190,.75)'); arm(3.5, 'rgba(255,255,255,1)');
+    return o;
+  };
+  const SP = { dot: sprite(false, 0), dotBlur: sprite(false, 3), star: sprite(true, 0), starBlur: sprite(true, 2.5) };
+
+  /* Three depth layers: far = tiny, slow, faint; near = big, fast, slightly blurred */
+  const layers = [
+    { share: .5, size: [3, 6], speed: [.4, .8], alpha: [.6, .85], crystal: .1 },
+    { share: .35, size: [7, 13], speed: [.9, 1.5], alpha: [.85, 1], crystal: .5 },
+    { share: .15, size: [16, 28], speed: [1.7, 2.6], alpha: [.85, 1], crystal: .7, blur: true }
+  ];
+  const rnd = ([a, b]) => a + Math.random() * (b - a);
+  let w, h, dpr, flakes = [], last = 0, raf, wind = 0;
+
+  const make = (L, top) => {
+    const crystal = Math.random() < L.crystal;
+    return {
+      L, size: rnd(L.size), speed: rnd(L.speed), a: rnd(L.alpha),
+      img: crystal ? (L.blur ? SP.starBlur : SP.star) : (L.blur ? SP.dotBlur : SP.dot),
+      x: Math.random() * (w + 200) - 100, y: top ? -40 : Math.random() * h,
+      sway: Math.random() * Math.PI * 2, swaySpeed: .01 + Math.random() * .02,
+      rot: Math.random() * Math.PI, spin: (Math.random() - .5) * .02
+    };
+  };
+  const size = () => {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight;
+    c.width = w * dpr; c.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(Math.min(170, Math.max(60, w * h / 9000)));
+    flakes = [];
+    layers.forEach(L => { for (let i = 0; i < Math.round(n * L.share); i++) flakes.push(make(L, false)); });
+  };
+  const tick = t => {
+    const dt = Math.min(50, t - (last || t)) / 16.7; last = t;
+    /* Gentle gusts: two slow waves layered */
+    wind = Math.sin(t / 4200) * .7 + Math.sin(t / 1700) * .25;
+    ctx.clearRect(0, 0, w, h);
+    for (const cp of caps) cp.box = cp.live() ? cp.el.getBoundingClientRect() : null;
+    for (const f of flakes) {
+      f.sway += f.swaySpeed * dt; f.rot += f.spin * dt;
+      f.y += f.speed * dt;
+      f.x += (Math.sin(f.sway) * .5 + wind * f.speed * .6) * dt;
+      if (f.y > h + 40 || f.x < -120 || f.x > w + 120) Object.assign(f, make(f.L, true));
+      /* Flakes that reach the top of a snowy element land there and thicken its drift */
+      const hit = caps.find(cp => cp.box && f.y > cp.box.top - 3 && f.y < cp.box.top + 4 && f.x > cp.box.left + cp.box.height / 2 && f.x < cp.box.right - cp.box.height / 2);
+      if (hit) { hit.growth = Math.min(1, hit.growth + f.size / (hit.box.width * 4.5)); Object.assign(f, make(f.L, true)); continue; }
+      ctx.globalAlpha = f.a;
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+      ctx.drawImage(f.img, -f.size / 2, -f.size / 2, f.size, f.size);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    for (const cp of caps) {
+      cp.growth = Math.min(1, cp.growth + .00022 * dt);
+      if (cp.growth - cp.drawn > .008) cp.draw();
+      if (cp.box) cp.drip(dt);
+    }
+    raf = requestAnimationFrame(tick);
+  };
+
+  /* ---------- Snow settled on pill shapes: the nav and some of the CTA buttons ----------
+     The drift follows the pill outline: full depth across the flat top, thinning as it
+     slides down the rounded ends, and ending in an overhanging lip. Small icicles hang
+     from that lip, and water drops form at their tips, swell, then fall and fade. */
+  const NS = 'http://www.w3.org/2000/svg';
+  const PHI = 85 * Math.PI / 180;
+  const ease = v => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
+  const outline = (s, W, r) => {
+    const L = r * PHI, F = W - 2 * r;
+    if (s < L) { const p = PHI * (1 - s / L); return { x: r - r * Math.sin(p), y: r - r * Math.cos(p), nx: -Math.sin(p), ny: -Math.cos(p), a: p / PHI, u: s / (2 * L + F) }; }
+    if (s <= L + F) return { x: r + s - L, y: 0, nx: 0, ny: -1, a: 0, u: s / (2 * L + F) };
+    const p = PHI * (s - L - F) / L;
+    return { x: W - r + r * Math.sin(p), y: r - r * Math.cos(p), nx: Math.sin(p), ny: -Math.cos(p), a: p / PHI, u: s / (2 * L + F) };
+  };
+  const drop = (x, y, r, stretch, a) => {
+    ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.ellipse(x, y, r * .85, r * stretch, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(175,205,238,.9)'; ctx.fill();
+    ctx.lineWidth = .7; ctx.strokeStyle = 'rgba(90,125,175,.7)'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - r * .3, y - r * stretch * .3, r * .3, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.globalAlpha = 1;
+  };
+  const st = document.createElement('style');
+  st.textContent = '@keyframes snowGlint{0%,70%,100%{opacity:0}80%{opacity:1;filter:drop-shadow(0 0 2px #fff)}}' +
+    '.snowcap{position:absolute;left:-1px;top:-1px;overflow:visible;pointer-events:none}';
+  document.head.appendChild(st);
+  document.body.insertAdjacentHTML('beforeend',
+    '<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>' +
+      '<linearGradient id="snowcapFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#F4F8FC"/><stop offset="1" stop-color="#D5E2F0"/></linearGradient>' +
+      '<linearGradient id="iceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F9FF" stop-opacity=".95"/><stop offset="1" stop-color="#A9C8EA" stop-opacity=".75"/></linearGradient>' +
+      '<filter id="snowSoft" x="-5%" y="-50%" width="110%" height="200%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1"/></filter>' +
+    '</defs></svg>');
+
+  const snowCap = el => {
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    /* Lumps: random bumps plus slow waves, fixed per element so each drift keeps its shape as it grows */
+    const lumps = [...Array(4 + Math.round(Math.random() * 5))].map(() => [Math.random(), .03 + Math.random() * .07, .15 + Math.random() * .35]);
+    const waves = [...Array(3)].map((_, i) => [Math.random() * 6.28, (i + 2) * (1 + Math.random())]);
+    const noise = u => {
+      let n = waves.reduce((s, [p, f]) => s + Math.sin(u * Math.PI * 2 * f + p), 0) / waves.length * .18;
+      for (const [c, wd, amp] of lumps) n += amp * Math.exp(-((u - c) ** 2) / (2 * wd * wd));
+      return .7 + n;
+    };
+    const icicles = [-.98, -.92, -.85, .86, .93, .98].filter(() => Math.random() < .8)
+      .map(a => ({ a, len: 7 + Math.random() * 9, wd: 2.2 + Math.random() * 1.6, drop: Math.random(), rate: .004 + Math.random() * .006, falling: [] }));
+
+    el.insertAdjacentHTML('beforeend',
+      '<svg class="snowcap" aria-hidden="true">' +
+      '<path class="ice" fill="url(#iceFill)" stroke="rgba(95,130,180,.55)" stroke-width=".6" style="filter:drop-shadow(0 1px 1px rgba(70,100,145,.25))"/>' +
+      '<g style="filter:drop-shadow(0 -1px 1px rgba(70,100,145,.3)) drop-shadow(0 1.5px 2px rgba(70,100,145,.45))">' +
+        '<path class="cap" fill="url(#snowcapFill)" filter="url(#snowSoft)"/>' +
+        '<path class="light" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" filter="url(#snowSoft)"/>' +
+      '</g></svg>');
+    const svg = el.lastElementChild, capPath = svg.querySelector('.cap'), capLight = svg.querySelector('.light'), iceG = svg.querySelector('.ice');
+    const sparks = [...Array(3 + Math.round(Math.random() * 4))].map(() => {
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('r', .9); c.setAttribute('fill', '#fff');
+      c.style.cssText = `opacity:0;animation:snowGlint ${2.5 + Math.random() * 3}s ${Math.random() * 4}s infinite`;
+      svg.appendChild(c);
+      return { el: c, k: .12 + Math.random() * .76 };
+    });
+
+    const cp = { el, box: null, growth: .18, drawn: -1, geo: null };
+    const depth = (p, max) => max * noise(p.u) * (1 - .62 * ease((p.a - .35) / .5)) * ease((1 - p.a) / .07);
+    /* Only melt and drip while the element is actually showing (story chapters fade in and out) */
+    cp.live = () => {
+      const b = el.getBoundingClientRect();
+      if (!b.width || b.bottom < -40 || b.top > h + 40) return false;
+      return el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true;
+    };
+    cp.draw = () => {
+      if (!cp.geo) return;
+      cp.drawn = cp.growth;
+      const { W, r, k } = cp.geo, max = 14 * k * cp.growth, total = 2 * r * PHI + W - 2 * r;
+      const top = [], bot = [];
+      for (let s = 0; s <= total + .01; s += 2) {
+        const p = outline(Math.min(s, total), W, r), t = depth(p, max);
+        top.push(`${(p.x + p.nx * t).toFixed(1)},${(p.y + p.ny * t).toFixed(1)}`);
+        bot.push(`${(p.x - p.nx * 1.2).toFixed(1)},${(p.y - p.ny * 1.2).toFixed(1)}`);
+      }
+      capPath.setAttribute('d', `M${top.join('L')}L${bot.reverse().join('L')}Z`);
+      capLight.setAttribute('d', `M${top.join('L')}`);
+      sparks.forEach(sp => { const p = outline(sp.k * total, W, r), t = depth(p, max); sp.el.setAttribute('cx', p.x + p.nx * t * .85); sp.el.setAttribute('cy', p.y + p.ny * t * .85 + 1); });
+      /* Icicles hang straight down from the outer face of the lip once the snow is deep enough to melt */
+      const grow = ease((cp.growth - .3) / .6);
+      let d = '';
+      for (const ic of icicles) {
+        const sAt = ic.a < 0 ? (1 - Math.abs(ic.a)) * r * PHI : total - (1 - ic.a) * r * PHI;
+        const p = outline(sAt, W, r), t = depth(p, max);
+        ic.x = p.x + p.nx * t * .7; ic.y = p.y + p.ny * t * .7 + t * .4;
+        ic.l = ic.len * k * grow;
+        if (ic.l < .5) continue;
+        const wd = ic.wd * k * (.5 + .5 * grow), x = ic.x, y = ic.y;
+        d += `M${x - wd / 2},${y - 1}C${x - wd * .45},${y + ic.l * .45} ${x - wd * .12},${y + ic.l * .8} ${x},${y + ic.l}C${x + wd * .12},${y + ic.l * .8} ${x + wd * .45},${y + ic.l * .45} ${x + wd / 2},${y - 1}Z`;
+      }
+      iceG.setAttribute('d', d);
+    };
+    /* Water drops live on the snowfall canvas, so they fall past the element into the page */
+    cp.drip = dt => {
+      if (!cp.geo) return;
+      const ox = cp.box.left - 1, oy = cp.box.top - 1, k = cp.geo.k;
+      for (const ic of icicles) {
+        if (ic.l > 3) {
+          ic.drop += ic.rate * dt * (.4 + cp.growth);
+          if (ic.drop >= 1) { ic.falling.push({ x: ic.x, y: ic.y + ic.l + 1.6 * k, vy: 0, a: 1 }); ic.drop = 0; ic.rate = .004 + Math.random() * .006; }
+          if (ic.drop > .15) drop(ox + ic.x, oy + ic.y + ic.l + ic.drop * 1.6 * k, 2 * k * ic.drop, 1, 1);
+        }
+        for (let i = ic.falling.length - 1; i >= 0; i--) {
+          const f = ic.falling[i];
+          f.vy += .28 * dt; f.y += f.vy * dt;
+          if (f.y > ic.y + 70) f.a -= .05 * dt;
+          if (f.a <= 0 || oy + f.y > h + 10) { ic.falling.splice(i, 1); continue; }
+          drop(ox + f.x, oy + f.y, 2 * k, Math.min(2.6, 1 + f.vy * .25), f.a);
+        }
+      }
+    };
+    new ResizeObserver(() => {
+      if (!el.offsetWidth) return;
+      cp.geo = { W: el.offsetWidth, r: el.offsetHeight / 2, k: Math.min(1, el.offsetHeight / 56) };
+      svg.setAttribute('width', cp.geo.W); svg.setAttribute('height', cp.geo.r * 2);
+      cp.draw();
+    }).observe(el);
+    return cp;
+  };
+  /* The nav, the big crimson calls to action, and the pricing "Ask for a quote" buttons */
+  const caps = [...document.querySelectorAll('.nav, main .btn-cream.btn-lg, .tier .btn-cream')].map(snowCap);
+
+  size(); addEventListener('resize', size);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAnimationFrame(raf); else { last = 0; raf = requestAnimationFrame(tick); } });
+  raf = requestAnimationFrame(tick);
+})();
+</script>
 </body>
 </html>
