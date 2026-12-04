@@ -1325,7 +1325,7 @@ if (!location.hash) scrollTo(0, 0);
       f.x += (Math.sin(f.sway) * .5 + wind * f.speed * .6) * dt;
       if (f.y > h + 40 || f.x < -120 || f.x > w + 120) Object.assign(f, make(f.L, true));
       /* Flakes that reach the top of a snowy element land there and thicken its drift */
-      const hit = caps.find(cp => cp.box && f.y > cp.box.top - 3 && f.y < cp.box.top + 4 && f.x > cp.box.left + cp.box.height / 2 && f.x < cp.box.right - cp.box.height / 2);
+      const hit = caps.find(cp => cp.box && f.y > cp.box.top - 3 && f.y < cp.box.top + 4 && cp.geo && f.x > cp.box.left + cp.geo.r && f.x < cp.box.right - cp.geo.r);
       if (hit) { hit.growth = Math.min(1, hit.growth + f.size / (hit.box.width * 4.5)); Object.assign(f, make(f.L, true)); continue; }
       ctx.globalAlpha = f.a;
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
@@ -1366,7 +1366,7 @@ if (!location.hash) scrollTo(0, 0);
   };
   const st = document.createElement('style');
   st.textContent = '@keyframes snowGlint{0%,70%,100%{opacity:0}80%{opacity:1;filter:drop-shadow(0 0 2px #fff)}}' +
-    '.snowcap{position:absolute;left:-1px;top:-1px;overflow:visible;pointer-events:none}';
+    '.snowcap{position:absolute;overflow:visible;pointer-events:none}';
   document.head.appendChild(st);
   document.body.insertAdjacentHTML('beforeend',
     '<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>' +
@@ -1378,7 +1378,7 @@ if (!location.hash) scrollTo(0, 0);
   const snowCap = el => {
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     /* Lumps: random bumps plus slow waves, fixed per element so each drift keeps its shape as it grows */
-    const lumps = [...Array(4 + Math.round(Math.random() * 5))].map(() => [Math.random(), .03 + Math.random() * .07, .15 + Math.random() * .35]);
+    const lumps = [...Array(4 + Math.round(Math.random() * 4 + el.offsetWidth / 90))].map(() => [Math.random(), .03 + Math.random() * .07, .15 + Math.random() * .35]);
     const waves = [...Array(3)].map((_, i) => [Math.random() * 6.28, (i + 2) * (1 + Math.random())]);
     const noise = u => {
       let n = waves.reduce((s, [p, f]) => s + Math.sin(u * Math.PI * 2 * f + p), 0) / waves.length * .18;
@@ -1442,7 +1442,7 @@ if (!location.hash) scrollTo(0, 0);
     /* Water drops live on the snowfall canvas, so they fall past the element into the page */
     cp.drip = dt => {
       if (!cp.geo) return;
-      const ox = cp.box.left - 1, oy = cp.box.top - 1, k = cp.geo.k;
+      const ox = cp.box.left, oy = cp.box.top, k = cp.geo.k;
       for (const ic of icicles) {
         if (ic.l > 3) {
           ic.drop += ic.rate * dt * (.4 + cp.growth);
@@ -1460,14 +1460,21 @@ if (!location.hash) scrollTo(0, 0);
     };
     new ResizeObserver(() => {
       if (!el.offsetWidth) return;
-      cp.geo = { W: el.offsetWidth, r: el.offsetHeight / 2, k: Math.min(1, el.offsetHeight / 56) };
-      svg.setAttribute('width', cp.geo.W); svg.setAttribute('height', cp.geo.r * 2);
+      /* Pills use half their height as the corner; cards use their own border radius */
+      const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      cp.geo = { W: el.offsetWidth, r: Math.max(6, Math.min(rad, el.offsetHeight / 2)), k: Math.min(1, el.offsetHeight / 56) };
+      svg.style.left = -el.clientLeft + 'px'; svg.style.top = -el.clientTop + 'px';
+      svg.setAttribute('width', cp.geo.W); svg.setAttribute('height', Math.max(cp.geo.r * 2, 40));
       cp.draw();
     }).observe(el);
     return cp;
   };
-  /* The nav, the big crimson calls to action, and the pricing "Ask for a quote" buttons */
-  const caps = [...document.querySelectorAll('.nav, main .btn-cream.btn-lg, .tier .btn-cream')].map(snowCap);
+  /* The nav, the big crimson calls to action, the pricing "Ask for a quote" buttons, and the
+     content cards. Cards that clip their content (photo tiles) are skipped, since the drift
+     sits above their top edge and would be cut off. */
+  const caps = [...document.querySelectorAll('.nav, main .btn-cream.btn-lg, .tier .btn-cream, ' +
+    '.revamp-copy, .vision-copy, .pillar, .tier, .chat, .solve, .form')]
+    .filter(el => getComputedStyle(el).overflow === 'visible').map(snowCap);
 
   size(); addEventListener('resize', size);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAnimationFrame(raf); else { last = 0; raf = requestAnimationFrame(tick); } });
